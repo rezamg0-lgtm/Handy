@@ -1,0 +1,19 @@
+name: "HandyDual Windows (unsigned)"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [handy-dual]
+
+jobs:
+  windows-x64:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: "windows-latest"
+      target: "x86_64-pc-windows-msvc"
+      build-args: ""
+      sign-binaries: false
+      asset-prefix: "handydual"
+      upload-artifacts: true
