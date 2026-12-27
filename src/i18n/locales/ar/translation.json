@@ -703,6 +703,8 @@
       "unsave": "إزالة من المحفوظات",
       "delete": "حذف الإدخال",
       "deleteError": ".فشل حذف الإدخال. يرجى المحاولة مرة أخرى",
+      "clearAll": "Clear All History",
+      "clearAllError": "Failed to clear history. Please try again.",
       "retranscribe": "إعادة النسخ",
       "cancelTranscription": "إلغاء النسخ",
       "transcribing": "جارٍ النسخ...",
