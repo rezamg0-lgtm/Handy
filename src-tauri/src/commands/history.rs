@@ -61,6 +61,26 @@ pub async fn delete_history_entry(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn clear_all_history(
+    _app: AppHandle,
+    history_manager: State<'_, Arc<HistoryManager>>,
+    jobs: State<'_, Arc<TranscriptionJobManager>>,
+) -> Result<(), String> {
+    // Cancel queued/running transcription jobs first so a finishing job
+    // doesn't write its result back into the history being cleared.
+    if let Ok(all) = history_manager.get_history_entries(None, None).await {
+        for entry in &all.entries {
+            jobs.cancel(entry.id);
+        }
+    }
+    history_manager
+        .clear_all_history()
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Queues the entry to be transcribed again with the current model. Its
 /// progress and outcome arrive as `TranscriptionJob` events.
 #[tauri::command]
