@@ -291,7 +291,7 @@ impl HistoryManager {
         language: Option<LanguageDecision>,
     ) -> Result<HistoryEntry> {
         let (language, language_source) = split_language(language);
-        let entry = self.insert_entry(HistoryEntry {
+        let entry = HistoryEntry {
             id: 0,
             file_name,
             timestamp: Utc::now().timestamp(),
@@ -304,7 +304,23 @@ impl HistoryManager {
             source_name: None,
             language,
             language_source,
-        })?;
+        };
+
+        // History Limit 0 disables history entirely (the documented
+        // behavior): keep no entry and no WAV file. The entry is returned
+        // unsaved so callers keep working unchanged.
+        if crate::settings::get_history_limit(&self.app_handle) == 0 {
+            let file_path = self.recordings_dir.join(&entry.file_name);
+            if file_path.exists() {
+                if let Err(e) = fs::remove_file(&file_path) {
+                    error!("Failed to delete WAV file {}: {}", entry.file_name, e);
+                }
+            }
+            debug!("History disabled (limit 0); dictation was not saved");
+            return Ok(entry);
+        }
+
+        let entry = self.insert_entry(entry)?;
 
         self.cleanup_old_entries()?;
 
@@ -433,6 +449,12 @@ impl HistoryManager {
     }
 
     pub fn cleanup_old_entries(&self) -> Result<()> {
+        // History Limit 0 disables history entirely, whatever the recording
+        // retention period says: no dictation entries are kept.
+        if crate::settings::get_history_limit(&self.app_handle) == 0 {
+            return self.cleanup_by_count(0);
+        }
+
         let retention_period = crate::settings::get_recording_retention_period(&self.app_handle);
 
         match retention_period {
@@ -714,6 +736,52 @@ impl HistoryManager {
         // Emit history updated event
         if let Err(e) = (HistoryUpdatePayload::Deleted { id }).emit(&self.app_handle) {
             error!("Failed to emit history-updated event: {}", e);
+        }
+
+        Ok(())
+    }
+
+    /// Delete every history entry and every WAV file in the recordings
+    /// directory. Backs the History page's "Clear All History" button.
+    pub async fn clear_all_history(&self) -> Result<()> {
+        let conn = self.get_connection()?;
+
+        // Collect the ids first so a Deleted event can be emitted for each
+        // entry after the rows are gone.
+        let ids: Vec<i64> = {
+            let mut stmt = conn.prepare("SELECT id FROM transcription_history")?;
+            let rows = stmt.query_map([], |row| row.get::<_, i64>("id"))?;
+            let mut ids = Vec::new();
+            for row in rows {
+                ids.push(row?);
+            }
+            ids
+        };
+
+        conn.execute("DELETE FROM transcription_history", [])?;
+
+        // Delete all WAV files in the recordings directory
+        if self.recordings_dir.exists() {
+            for dir_entry in fs::read_dir(&self.recordings_dir)? {
+                let path = dir_entry?.path();
+                let is_wav = path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("wav"));
+                if is_wav {
+                    if let Err(e) = fs::remove_file(&path) {
+                        error!("Failed to delete WAV file {:?}: {}", path, e);
+                    }
+                }
+            }
+        }
+
+        debug!("Cleared all history ({} entries)", ids.len());
+
+        for id in ids {
+            if let Err(e) = (HistoryUpdatePayload::Deleted { id }).emit(&self.app_handle) {
+                error!("Failed to emit history-updated event: {}", e);
+            }
         }
 
         Ok(())
