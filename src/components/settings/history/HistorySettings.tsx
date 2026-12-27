@@ -303,6 +303,21 @@ export const HistorySettings: React.FC = () => {
     }
   };
 
+  const clearAllHistory = async () => {
+    try {
+      const result = await commands.clearAllHistory();
+      if (result.status !== "ok") {
+        throw new Error(String(result.error));
+      }
+      setEntries([]);
+      setHasMore(false);
+    } catch (error) {
+      console.error("Failed to clear history:", error);
+      notify({ title: t("settings.history.clearAllError") });
+      loadPage();
+    }
+  };
+
   let content: React.ReactNode;
 
   if (loading) {
@@ -365,6 +380,11 @@ export const HistorySettings: React.FC = () => {
               onClick={openRecordingsFolder}
               label={t("settings.history.openFolder")}
               icon={FolderOpen}
+            />
+            <HeaderButton
+              onClick={clearAllHistory}
+              label={t("settings.history.clearAll")}
+              icon={Trash2}
             />
           </div>
         </div>
